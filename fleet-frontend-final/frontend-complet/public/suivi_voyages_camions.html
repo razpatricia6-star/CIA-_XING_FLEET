@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Suivi Camions - STRF</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --green:#1e8e3e; --green-bg:#e6f4ea;
+    --red:#d93025; --red-bg:#fce8e6;
+    --blue:#1a56db; --blue-dark:#123a8f;
+    --bg:#a2a4a8; --card:#c0b9b9; --border:#6e7781;
+    --text:#1f2937; --muted:#6b7280;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; font-family:'Segoe UI', Arial, sans-serif; background:var(--bg); color:var(--text);}
+  header{
+    background:linear-gradient(135deg,var(--blue-dark),var(--blue));
+    color:#fff; padding:18px 20px; text-align:center;
+    box-shadow:0 2px 8px rgba(0,0,0,.15);
+  }
+  header h1{margin:0; font-size:1.3rem;}
+  header .sub{font-size:.8rem; opacity:.85; margin-top:4px;}
+
+  .toolbar{
+    display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center;
+    padding:14px; background:#fff; border-bottom:1px solid var(--border);
+    position:sticky; top:0; z-index:10;
+  }
+  .btn{
+    padding:9px 16px; border-radius:8px; border:1px solid var(--border); cursor:pointer;
+    font-weight:600; font-size:.85rem; background:#fff; color:var(--text); transition:.15s;
+  }
+  .btn:hover{background:#f0f4ff;}
+  .btn-primary{background:var(--blue); color:#fff; border-color:var(--blue);}
+  .btn-primary:hover{background:var(--blue-dark);}
+  .btn-danger{background:var(--red-bg); color:var(--red); border-color:var(--red-bg);}
+  .btn-danger:hover{background:#fbdad7;}
+  .btn-gps{
+    background:var(--green-bg); color:var(--green); border-color:var(--green-bg);
+    text-decoration:none; display:inline-flex; align-items:center;
+  }
+  .btn-gps:hover{background:var(--green); color:#fff;}
+
+  main{max-width:1300px; margin:0 auto; padding:16px;}
+
+  .report-header{text-align:center; margin-bottom:14px;}
+  .report-header h2{margin:0 0 4px 0; font-size:1.15rem;}
+  .report-header .date-line{font-size:.85rem; color:var(--muted);}
+
+  .table-wrap{overflow-x:auto; background:#fff; border:1px solid var(--border); border-radius:10px;}
+  table{width:100%; border-collapse:collapse; font-size:.85rem;}
+  thead th{
+    background:#f0f3f8; text-align:left; padding:10px 8px; font-weight:700; color:var(--muted);
+    border-bottom:2px solid var(--border); white-space:nowrap;
+  }
+  tbody td{padding:4px; border-bottom:1px solid var(--border); vertical-align:middle;}
+  tbody tr:hover{background:#f8f9fc;}
+
+  td input[type=text], td input[type=time]{
+    width:100%; min-width:90px; padding:7px 8px; border:1px solid transparent; border-radius:6px;
+    font-size:.85rem; background:transparent; font-family:inherit;
+  }
+  td input[type=text]:hover, td input[type=time]:hover{background:#fbfbfd; border-color:var(--border);}
+  td input[type=text]:focus, td input[type=time]:focus{
+    outline:none; background:#fff; border-color:var(--blue);
+  }
+  td select{
+    width:100%; padding:6px 4px; border:1px solid var(--border); border-radius:6px; font-size:.8rem;
+    font-weight:700; cursor:pointer;
+  }
+  td select.on-val{background:var(--green-bg); color:var(--green); border-color:var(--green-bg);}
+  td select.off-val{background:var(--red-bg); color:var(--red); border-color:var(--red-bg);}
+  td textarea{
+    width:100%; min-width:140px; padding:7px 8px; border:1px solid transparent; border-radius:6px;
+    font-size:.85rem; background:transparent; resize:vertical; min-height:36px; font-family:inherit;
+  }
+  td textarea:hover{background:#fbfbfd; border-color:var(--border);}
+  td textarea:focus{outline:none; background:#fff; border-color:var(--blue);}
+
+  .col-no{width:40px; text-align:center; font-weight:700; color:var(--muted);}
+  .icon-btn{border:none; background:none; cursor:pointer; font-size:1.1rem; padding:4px 6px; border-radius:6px;}
+  .icon-btn:hover{background:#fbdad7;}
+  .empty-msg{text-align:center; color:var(--muted); padding:30px; font-size:.9rem;}
+
+  footer{text-align:center; padding:18px; color:var(--muted); font-size:.75rem;}
+
+  @media print{
+    .toolbar, footer, .no-print{display:none !important;}
+    body{background:#fff;}
+    main{padding:0; max-width:100%;}
+    .table-wrap{border:none; border-radius:0;}
+    td select{border:1px solid #ccc !important; background:#fff !important; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+    td select.on-val{background:var(--green-bg) !important; color:var(--green) !important;}
+    td select.off-val{background:var(--red-bg) !important; color:var(--red) !important;}
+    thead th{-webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  }
+
+  @media (max-width:700px){
+    .toolbar{gap:6px;}
+    .btn{padding:8px 10px; font-size:.75rem;}
+    header h1{font-size:1.05rem;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🚚 Suivi Camions</h1>
+  <div class="sub">CIA- XING</div>
+</header>
+
+<div class="toolbar no-print">
+  <button class="btn btn-primary" onclick="addCamion()">➕ Ajouter camion</button>
+  <button class="btn" onclick="exportExcel()">📊 Export Excel</button>
+  <button class="btn" onclick="printReport()">🖨️ Imprimer / Enregistrer en PDF</button>
+  <button class="btn" onclick="exportJSON()">💾 Backup JSON</button>
+  <button class="btn" onclick="importJSONTrigger()">📥 Importer JSON</button>
+  <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
+  <button class="btn" onclick="archiverJournee()">📁 Archiver aujourd'hui</button>
+  <button class="btn" onclick="toggleHistorique()">🗓️ Historique</button>
+  <a href="https://www.amsgps.com/v2/#!/app/tracking/7034/dash" target="_blank" rel="noopener" class="btn btn-gps">📍 GPS Live</a>
+</div>
+
+<main>
+  <div class="report-header">
+    <h2>RAPPORT DES CAMIONS</h2>
+    <div class="date-line" id="reportDateLine"></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th class="col-no">N°</th>
+          <th>Immatriculation</th>
+          <th>Marques</th>
+          <th>Chauffeur</th>
+          <th>Lieu / Position</th>
+          <th>Heure</th>
+          <th>Direction</th>
+          <th>CH1</th>
+          <th>CH2</th>
+          <th>Observation Caméra</th>
+          <th class="no-print">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="camionBody"></tbody>
+    </table>
+    <div id="emptyMsg" class="empty-msg" style="display:none;">Tsy misy camion ao anaty lisitra. Tsindrio "➕ Ajouter camion".</div>
+  </div>
+
+  <div id="historiquePanel" class="no-print" style="display:none; margin-top:20px; background:#fff; border:1px solid var(--border); border-radius:10px; padding:16px;">
+    <h2 style="margin-top:0; font-size:1rem;">🗓️ Historique des journées archivées</h2>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px;">
+      <select id="archiveDateSelect" style="padding:8px 10px; border-radius:8px; border:1px solid var(--border); font-size:.85rem;"></select>
+      <button class="btn btn-primary" onclick="voirArchive()">👁️ Voir</button>
+      <button class="btn btn-danger" onclick="supprimerArchive()">🗑️ Supprimer cette archive</button>
+    </div>
+    <div id="archiveViewWrap" style="display:none;">
+      <div style="font-weight:700; margin-bottom:8px;" id="archiveViewTitle"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-no">N°</th><th>Immatriculation</th><th>Marques</th><th>Chauffeur</th>
+              <th>Lieu / Position</th><th>Heure</th><th>Direction</th><th>CH1</th><th>CH2</th><th>Observation Caméra</th>
+            </tr>
+          </thead>
+          <tbody id="archiveViewBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>Suivi Camions — CIA XING © 2026 — Données enregistrées localement (localStorage)</footer>
+
+<script>
+const STORAGE_KEY = 'strf_camions_liste';
+const GPS_URL = 'https://www.amsgps.com/v2/#!/app/tracking/7034/dash';
+let camions = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+function save(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(camions));
+}
+
+function escapeHtml(str){
+  if(str===null || str===undefined) return '';
+  return String(str).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function updateReportDate(){
+  const now = new Date();
+  const d = String(now.getDate()).padStart(2,'0');
+  const m = String(now.getMonth()+1).padStart(2,'0');
+  const y = now.getFullYear();
+  document.getElementById('reportDateLine').textContent = 'Date : ' + d+'/'+m+'/'+y;
+}
+
+function addCamion(){
+  camions.push({
+    id: 'c'+Date.now()+Math.floor(Math.random()*1000),
+    matricule: '', marque: '', chauffeur: '', position: '',
+    heure: new Date().toTimeString().slice(0,5),
+    direction: '', ch1: 'on', ch2: 'on', obsCamera: ''
+  });
+  save();
+  renderList();
+}
+
+function updateField(id, field, value){
+  const c = camions.find(x=>x.id===id);
+  if(!c) return;
+  c[field] = value;
+  save();
+}
+
+function deleteCamion(id){
+  if(!confirm('Hamafa ity camion ity ve ianao?')) return;
+  camions = camions.filter(c=>c.id!==id);
+  save();
+  renderList();
+}
+
+function renderList(){
+  const body = document.getElementById('camionBody');
+  const empty = document.getElementById('emptyMsg');
+  if(camions.length===0){
+    body.innerHTML='';
+    empty.style.display='block';
+    return;
+  }
+  empty.style.display='none';
+  body.innerHTML = camions.map((c,i)=>`
+    <tr>
+      <td class="col-no">${i+1}</td>
+      <td><input type="text" value="${escapeHtml(c.matricule)}" placeholder="ex: 1234 TAA" onchange="updateField('${c.id}','matricule',this.value)"></td>
+      <td><input type="text" value="${escapeHtml(c.marque)}" placeholder="ex: AXOR" onchange="updateField('${c.id}','marque',this.value)"></td>
+      <td><input type="text" value="${escapeHtml(c.chauffeur)}" placeholder="Chauffeur" onchange="updateField('${c.id}','chauffeur',this.value)"></td>
+      <td><input type="text" value="${escapeHtml(c.position)}" placeholder="Lieu / Position" onchange="updateField('${c.id}','position',this.value)"></td>
+      <td><input type="time" value="${escapeHtml(c.heure)}" onchange="updateField('${c.id}','heure',this.value)"></td>
+      <td><input type="text" value="${escapeHtml(c.direction)}" placeholder="Direction" onchange="updateField('${c.id}','direction',this.value)"></td>
+      <td>
+        <select onchange="updateField('${c.id}','ch1',this.value); this.className=this.value==='on'?'on-val':'off-val';" class="${c.ch1==='on'?'on-val':'off-val'}">
+          <option value="on" ${c.ch1==='on'?'selected':''}>On</option>
+          <option value="off" ${c.ch1==='off'?'selected':''}>Off</option>
+        </select>
+      </td>
+      <td>
+        <select onchange="updateField('${c.id}','ch2',this.value); this.className=this.value==='on'?'on-val':'off-val';" class="${c.ch2==='on'?'on-val':'off-val'}">
+          <option value="on" ${c.ch2==='on'?'selected':''}>On</option>
+          <option value="off" ${c.ch2==='off'?'selected':''}>Off</option>
+        </select>
+      </td>
+      <td><textarea placeholder="Observation" onchange="updateField('${c.id}','obsCamera',this.value)">${escapeHtml(c.obsCamera)}</textarea></td>
+      <td class="no-print"><button class="icon-btn" title="Supprimer" onclick="deleteCamion('${c.id}')">🗑️</button></td>
+    </tr>
+  `).join('');
+}
+
+function exportExcel(){
+  if(camions.length===0){ alert('Tsy misy angona ho export.'); return; }
+  const rows = camions.map((c,i)=>({
+    'N°': i+1, 'Immatriculation': c.matricule, 'Marques': c.marque, 'Chauffeur': c.chauffeur,
+    'Lieu / Position': c.position, 'Heure': c.heure, 'Direction': c.direction,
+    'CH1': c.ch1, 'CH2': c.ch2, 'Observation Caméra': c.obsCamera
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Camions');
+  XLSX.writeFile(wb, 'suivi_camions_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(camions,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href=url; a.download='backup_camions_'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJSONTrigger(){ document.getElementById('importFile').click(); }
+function importJSON(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(evt){
+    try{
+      const data = JSON.parse(evt.target.result);
+      if(Array.isArray(data)){
+        if(confirm('Hosoloana ny lisitra rehetra amin ny backup ve? (Cancel raha tianao hampiditra fotsiny)')){
+          camions = data;
+        } else {
+          camions = camions.concat(data);
+        }
+        save();
+        renderList();
+        alert('Importation vita!');
+      } else {
+        alert('Rakitra tsy mety.');
+      }
+    }catch(err){
+      alert('Tsy voavaky ilay rakitra.');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value='';
+}
+
+function printReport(){
+  if(camions.length===0){
+    alert('Ampidiro camion aloha.');
+    return;
+  }
+  alert('Hisokatra ny tetezana "Imprimer" izao.\n\n1) Eo amin\'ny "Destination" / "Imprimante", safidio "Enregistrer en PDF" (Save as PDF)\n2) Tsindrio "Enregistrer" (Save)\n3) Safidio ny toerana hitehirizana ilay rakitra\n\nTsindrio "OK" mba handeha.');
+  window.print();
+}
+
+/* ===================== ARCHIVAGE / HISTORIQUE ===================== */
+const ARCHIVE_KEY = 'strf_camions_archives';
+let archives = JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}');
+
+function saveArchives(){
+  localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archives));
+}
+
+function todayKey(){
+  return new Date().toISOString().slice(0,10);
+}
+
+function formatDateFr(dateStr){
+  const [y,m,d] = dateStr.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function archiverJournee(){
+  if(camions.length===0){
+    alert('Tsy misy angona ho archiver.');
+    return;
+  }
+  const key = todayKey();
+  if(archives[key] && !confirm('Efa misy archive amin\'ny ' + formatDateFr(key) + '. Hosoloana ve izy io amin\'ny lisitra ankehitriny?')){
+    return;
+  }
+  archives[key] = JSON.parse(JSON.stringify(camions));
+  saveArchives();
+  alert('Voarakitra ny lisitra amin\'ny ' + formatDateFr(key) + '!\n\nAzonao atao izao ny manova ny lisitra ho an\'ny andro manaraka, fa mbola voatahiry ao amin\'ny Historique ilay an\'androany.');
+  refreshArchiveDropdown();
+}
+
+function refreshArchiveDropdown(){
+  const sel = document.getElementById('archiveDateSelect');
+  const dates = Object.keys(archives).sort((a,b)=>b.localeCompare(a));
+  if(dates.length===0){
+    sel.innerHTML = '<option value="">Tsy misy archive</option>';
+    return;
+  }
+  sel.innerHTML = dates.map(d=>`<option value="${d}">${formatDateFr(d)} (${archives[d].length} camion)</option>`).join('');
+}
+
+function toggleHistorique(){
+  const panel = document.getElementById('historiquePanel');
+  const showing = panel.style.display !== 'none';
+  panel.style.display = showing ? 'none' : 'block';
+  if(!showing){
+    refreshArchiveDropdown();
+    document.getElementById('archiveViewWrap').style.display='none';
+  }
+}
+
+function voirArchive(){
+  const sel = document.getElementById('archiveDateSelect');
+  const key = sel.value;
+  if(!key || !archives[key]){
+    alert('Safidio daty misy archive aloha.');
+    return;
+  }
+  const list = archives[key];
+  document.getElementById('archiveViewTitle').textContent = 'Situation ny ' + formatDateFr(key) + ' — ' + list.length + ' camion';
+  document.getElementById('archiveViewBody').innerHTML = list.map((c,i)=>`
+    <tr>
+      <td class="col-no">${i+1}</td>
+      <td>${escapeHtml(c.matricule||'-')}</td>
+      <td>${escapeHtml(c.marque||'-')}</td>
+      <td>${escapeHtml(c.chauffeur||'-')}</td>
+      <td>${escapeHtml(c.position||'-')}</td>
+      <td>${escapeHtml(c.heure||'-')}</td>
+      <td>${escapeHtml(c.direction||'-')}</td>
+      <td><span style="padding:3px 10px; border-radius:20px; font-size:.72rem; font-weight:700; background:${c.ch1==='on'?'var(--green-bg)':'var(--red-bg)'}; color:${c.ch1==='on'?'var(--green)':'var(--red)'};">${(c.ch1||'off').toUpperCase()}</span></td>
+      <td><span style="padding:3px 10px; border-radius:20px; font-size:.72rem; font-weight:700; background:${c.ch2==='on'?'var(--green-bg)':'var(--red-bg)'}; color:${c.ch2==='on'?'var(--green)':'var(--red)'};">${(c.ch2||'off').toUpperCase()}</span></td>
+      <td>${escapeHtml(c.obsCamera||'-')}</td>
+    </tr>
+  `).join('');
+  document.getElementById('archiveViewWrap').style.display='block';
+}
+
+function supprimerArchive(){
+  const sel = document.getElementById('archiveDateSelect');
+  const key = sel.value;
+  if(!key || !archives[key]){
+    alert('Safidio daty misy archive aloha.');
+    return;
+  }
+  if(!confirm('Hamafa ny archive amin\'ny ' + formatDateFr(key) + ' ve ianao? Tsy azo averina io.')) return;
+  delete archives[key];
+  saveArchives();
+  refreshArchiveDropdown();
+  document.getElementById('archiveViewWrap').style.display='none';
+}
+
+/* ===================== INIT ===================== */
+updateReportDate();
+renderList();
+refreshArchiveDropdown();
+if(camions.length===0){
+  // pre-fill a few empty rows to make it easy to start
+  for(let i=0;i<3;i++) addCamion();
+}
+</script>
+</body>
+</html>
